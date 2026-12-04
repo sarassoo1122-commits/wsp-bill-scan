@@ -46,11 +46,23 @@ label{font-size:13px;color:var(--mut);display:block;margin-bottom:2px}
 .thumbs img{height:110px;border:1px solid var(--bd);border-radius:6px}
 .thumbs .pdf{height:110px;width:90px;border:1px solid var(--bd);border-radius:6px;display:flex;align-items:center;justify-content:center;background:#fff}
 .review{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px;align-items:start}
-@media (max-width:860px){.review{grid-template-columns:1fr}.preview{position:static}.preview img{max-height:45vh;object-fit:contain}.preview iframe{height:50vh}}
+@media (max-width:860px){.review{grid-template-columns:1fr}.preview iframe{height:50vh}}
 .review>div{min-width:0}
-html,body{overflow-x:hidden}
-main{overflow-x:hidden}
-.preview{position:sticky;top:62px}
+html,body{overflow-x:hidden;overflow-x:clip}
+main{overflow-x:hidden;overflow-x:clip}
+.preview{position:sticky;top:calc(var(--hh,62px) + 6px);z-index:6;padding:10px}
+.vbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.vbar button{padding:4px 10px;min-width:36px;font-size:15px}
+.vbar .vz{min-width:48px;text-align:center;font-weight:600;color:var(--pri)}
+.vbar .sp{flex:1}
+.vwrap{height:calc(100vh - var(--hh,62px) - 190px);min-height:260px;overflow:auto;border:1px solid var(--bd);border-radius:8px;background:#eef2f1;touch-action:pan-x pan-y;cursor:zoom-in;-webkit-overflow-scrolling:touch}
+.vwrap.drag{cursor:grabbing}
+.vwrap.zoomed{cursor:grab}
+.vin{width:100%}
+.vin img{display:block;width:100%;height:auto;margin:0 0 6px;background:#fff;border:0;border-radius:0;user-select:none;-webkit-user-drag:none}
+.preview.min .vwrap,.preview.min .vhint{display:none}
+.vmob{display:none}
+@media (max-width:860px){.preview{top:0;z-index:25;padding:8px;box-shadow:0 4px 10px rgba(0,0,0,.15)}.vwrap{height:34vh;min-height:170px}.vmob{display:inline-block}.vhint{display:none}.vbar{gap:4px;flex-wrap:nowrap}.vbar button{padding:4px 8px;min-width:32px;font-size:14px}.vbar .vz{min-width:42px}}
 .preview img,.preview iframe{width:100%;border:1px solid var(--bd);border-radius:8px;background:#fff}
 .preview iframe{height:75vh}
 .item{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:10px;background:#fff}
@@ -82,9 +94,8 @@ td.r,th.r{text-align:right}
 .login{max-width:380px;margin:8vh auto}
 .big{font-size:17px;padding:10px 18px}
 input.bad{border-color:var(--err);background:var(--errb)}
-.pages img{display:block;margin-bottom:8px;cursor:zoom-in}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:120;overflow:auto;text-align:center;cursor:zoom-out}
-.zoom img{max-width:none;width:160%;margin:20px auto;display:block;background:#fff}
+.zoom img{max-width:none;width:160%;margin:20px auto;display:block;background:#fff;border:0}
 @media (max-width:860px){.zoom img{width:250%}}
 .zoom .zx{position:fixed;top:10px;right:14px;z-index:121}
 body.is-login header{display:none}
@@ -710,11 +721,89 @@ function pdfToImages(file, maxPages) {
     });
 }
 function zoomImg(src) {
+  var srcs = [].concat(src);
   var z = document.createElement('div'); z.className = 'zoom';
-  z.innerHTML = '<button class="zx pri">✕ ปิด</button><img src="' + src + '">';
+  z.innerHTML = '<button class="zx pri">✕ ปิด</button>' + srcs.map(function (u) { return '<img src="' + u + '">'; }).join('');
   z.onclick = function (e) { if (e.target === z || e.target.classList.contains('zx')) document.body.removeChild(z); };
-  z.querySelector('img').onclick = function () { var im = this; im.style.width = im.style.width === '100%' ? '' : '100%'; };
+  z.querySelectorAll('img').forEach(function (im) { im.onclick = function () { im.style.width = im.style.width === '100%' ? '' : '100%'; }; });
   document.body.appendChild(z);
+}
+// ------------------------------------------------------------ ดูบิลในกรอบ: ซูม ＋/－ คลิกตรงไหนขยายตรงนั้น ลากเลื่อน สองนิ้วถ่าง
+function setHeaderH() {
+  var h = document.querySelector('header');
+  if (h) document.documentElement.style.setProperty('--hh', h.offsetHeight + 'px');
+}
+window.addEventListener('resize', setHeaderH);
+function initViewer(pb) {
+  var wrap = pb.querySelector('.vwrap'), inn = pb.querySelector('.vin'), lab = pb.querySelector('.vz');
+  if (!wrap) return;
+  var V = { s: 1, MIN: 1, MAX: 5 };
+  function apply(ns, cx, cy) {             // cx,cy = จุดใน wrap ที่ต้องการให้อยู่กับที่
+    ns = Math.max(V.MIN, Math.min(V.MAX, Math.round(ns * 100) / 100));
+    if (cx == null) { cx = wrap.clientWidth / 2; cy = wrap.clientHeight / 2; }
+    var px = (wrap.scrollLeft + cx) / V.s, py = (wrap.scrollTop + cy) / V.s;
+    V.s = ns; inn.style.width = (ns * 100) + '%';
+    wrap.scrollLeft = px * ns - cx; wrap.scrollTop = py * ns - cy;
+    lab.textContent = Math.round(ns * 100) + '%';
+    wrap.classList.toggle('zoomed', ns > 1);
+  }
+  pb.querySelector('.vbar').onclick = function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var z = b.getAttribute('data-z');
+    if (z === '+') apply(V.s * 1.5);
+    else if (z === '-') apply(V.s / 1.5);
+    else if (z === 'fit') { apply(1); wrap.scrollTop = 0; }
+    else if (z === 'full') zoomImg(S.prevImgs || []);
+    else if (z === 'min') { pb.classList.toggle('min'); b.textContent = pb.classList.contains('min') ? '▼ แสดงรูป' : '▲ ซ่อน'; }
+  };
+  // เมาส์: ลากเพื่อเลื่อน · คลิก (ไม่ลาก) = ขยาย 2 เท่าตรงจุดนั้น · ใหญ่สุดแล้วคลิก = กลับพอดีกรอบ
+  var d = null;
+  wrap.addEventListener('mousedown', function (e) {
+    if (e.button !== 0) return;
+    d = { x: e.clientX, y: e.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop, moved: false }; e.preventDefault();
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!d) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) { d.moved = true; wrap.classList.add('drag'); }
+    wrap.scrollLeft = d.sl - dx; wrap.scrollTop = d.st - dy;
+  });
+  window.addEventListener('mouseup', function (e) {
+    if (!d) return;
+    var r = wrap.getBoundingClientRect(), moved = d.moved; d = null; wrap.classList.remove('drag');
+    if (!moved && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)
+      apply(V.s >= V.MAX ? 1 : V.s * 2, e.clientX - r.left, e.clientY - r.top);
+  });
+  // ล้อเมาส์ + Ctrl = ซูม
+  wrap.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey) return; e.preventDefault();
+    var r = wrap.getBoundingClientRect();
+    apply(V.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  // สัมผัส: แตะ = ขยายตรงจุด · สองนิ้วถ่าง/หุบ = ซูม · นิ้วเดียวเลื่อนตามปกติ
+  var t = null;
+  function dist(a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
+  wrap.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) t = { d: dist(e.touches[0], e.touches[1]), s: V.s, pinch: true };
+    else if (e.touches.length === 1) t = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), moved: false };
+  }, { passive: true });
+  wrap.addEventListener('touchmove', function (e) {
+    if (!t) return;
+    if (t.pinch && e.touches.length === 2) {
+      e.preventDefault();
+      var r = wrap.getBoundingClientRect(), a = e.touches[0], b = e.touches[1];
+      apply(t.s * dist(a, b) / t.d, (a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top);
+    } else if (!t.pinch && e.touches.length === 1 && Math.abs(e.touches[0].clientX - t.x) + Math.abs(e.touches[0].clientY - t.y) > 8) t.moved = true;
+  }, { passive: false });
+  wrap.addEventListener('touchend', function (e) {
+    if (t && !t.pinch && !t.moved && Date.now() - t.at < 350 && e.changedTouches.length) {
+      var r = wrap.getBoundingClientRect(), c = e.changedTouches[0];
+      apply(V.s >= V.MAX ? 1 : V.s * 2, c.clientX - r.left, c.clientY - r.top);
+      e.preventDefault();               // กันคลิกจำลองซ้ำ
+    }
+    if (!e.touches.length) t = null;
+  });
+  apply(1);
 }
 // ย่อรูป (ด้านยาว ≤ 1800) และต่อหลายรูปเป็นภาพเดียว → {b64, mime, url}
 function prepareFile() {
@@ -777,10 +866,16 @@ $('btnRead').onclick = function () {
 function openReview() {
   var pb = $('prevBox');
   var imgs = S.prevImgs || [];
-  pb.innerHTML = imgs.length ? '<div class="pages">' + imgs.map(function (u, i) { return '<img src="' + u + '" data-i="' + i + '" title="คลิกเพื่อขยาย">'; }).join('') + '</div>' +
-    '<div class="mut">คลิกที่รูปเพื่อขยาย' + (S.prevTotal > imgs.length ? ' · แสดง ' + imgs.length + ' จาก ' + S.prevTotal + ' หน้า' : '') + '</div>' :
+  setHeaderH();
+  pb.classList.remove('min');
+  pb.innerHTML = imgs.length ?
+    '<div class="vbar"><button type="button" data-z="-" title="ย่อ">－</button><span class="vz">100%</span><button type="button" data-z="+" title="ขยาย">＋</button>' +
+    '<button type="button" data-z="fit" title="พอดีกรอบ">พอดี</button><span class="sp"></span>' +
+    '<button type="button" data-z="min" class="vmob">▲ ซ่อน</button><button type="button" data-z="full" title="ดูเต็มจอ">⛶</button></div>' +
+    '<div class="vwrap"><div class="vin">' + imgs.map(function (u, i) { return '<img src="' + u + '" data-i="' + i + '" alt="บิลหน้า ' + (i + 1) + '" draggable="false">'; }).join('') + '</div></div>' +
+    '<div class="mut vhint" style="margin-top:4px">คลิก/แตะตรงไหนขยายตรงนั้น · ลากหรือเลื่อนเพื่อดูส่วนอื่น · มือถือใช้สองนิ้วถ่างได้' + (S.prevTotal > imgs.length ? ' · แสดง ' + imgs.length + ' จาก ' + S.prevTotal + ' หน้า' : '') + '</div>' :
     '<div class="mut" style="padding:30px;text-align:center">แสดงตัวอย่าง PDF ไม่ได้ (AI อ่านจากไฟล์ต้นฉบับครบแล้ว)</div>';
-  pb.querySelectorAll('img').forEach(function (im) { im.onclick = function () { zoomImg(im.src); }; });
+  initViewer(pb);
   document.querySelectorAll('[data-h]').forEach(function (el) {
     var k = el.getAttribute('data-h'), v = S.bill[k];
     el.value = el.hasAttribute('data-date') ? isoToBE(v) : (el.hasAttribute('data-num') ? (v === null || v === undefined ? '' : v) : (v || ''));
